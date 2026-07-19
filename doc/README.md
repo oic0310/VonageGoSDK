@@ -1,6 +1,8 @@
 # VonageGoSDK ドキュメント
 
-Vonage API の Go 言語向け SDK。VonaTrigger プロジェクトのサービス層から抽出・汎用化した、Fluent API ベースの軽量ライブラリです。
+Vonage API の Go 言語向けフル機能 SDK。VonaTrigger プロジェクトのサービス層から抽出・汎用化した Fluent API ベースのライブラリを土台に、他言語の公式 Server SDK(Node.js / Python / Java / .NET 等)と同等の API カバレッジを提供します。
+
+> Vonage 公式の Go SDK([Vonage/vonage-go-sdk](https://github.com/vonage/vonage-go-sdk))は 2024 年にアーカイブされ、6 API のみの対応で開発が停止しています。本 SDK は 2026 年時点の最新 API 仕様(Verify v2、Messages の RCS チャネル、CAMARA Network API 等)に追従しています。
 
 **リポジトリ:** [github.com/oic0310/VonageGoSDK](https://github.com/oic0310/VonageGoSDK)
 
@@ -16,6 +18,12 @@ Vonage API の Go 言語向け SDK。VonaTrigger プロジェクトのサービ�
 - [Voice API](#voice-api)
 - [Messages API](#messages-api)
 - [Verify API](#verify-api)
+- [SMS API(レガシー)](#sms-apiレガシー)
+- [Webhook 署名検証](#webhook-署名検証)
+- [Network API(SIM Swap / Number Verification)](#network-apisim-swap--number-verification)
+- [アカウント・番号管理 API](#アカウント番号管理-api)
+  - [Account](#account-api) / [Pricing](#pricing-api) / [Numbers](#numbers-api) / [Number Insight](#number-insight-api)
+  - [Applications](#applications-api) / [Users](#users-api) / [Subaccounts](#subaccounts-api) / [Redact](#redact-api)
 - [移行ガイド](#移行ガイド)
 - [アーキテクチャ](#アーキテクチャ)
 - [ダイアグラム一覧](#ダイアグラム一覧)
@@ -28,10 +36,23 @@ Vonage API の Go 言語向け SDK。VonaTrigger プロジェクトのサービ�
 
 | パッケージ | Vonage API | 認証方式 | 主な用途 |
 |-----------|------------|---------|---------|
-| `pkg/vonage/video` | Video API | JWT | ビデオセッション・トークン生成 |
+| `pkg/vonage/video` | Video API | JWT | セッション・トークン・録画・配信・シグナリング |
 | `pkg/vonage/voice` | Voice API | JWT | 電話発信・NCCO 制御・通話操作 |
-| `pkg/vonage/messages` | Messages API | JWT | SMS / WhatsApp / Viber 送受信 |
-| `pkg/vonage/verify` | Verify API | Basic + JWT | 電話番号認証（v1 / v2） |
+| `pkg/vonage/messages` | Messages API | JWT | SMS / MMS / RCS / WhatsApp / Viber / Messenger 送受信 |
+| `pkg/vonage/verify` | Verify API | Basic + JWT | 電話番号認証（v2 / legacy v1）・テンプレート管理 |
+| `pkg/vonage/sms` | SMS API（レガシー） | Key+Secret / 署名 | 旧 SMS API・リクエスト署名 |
+| `pkg/vonage/webhooks` | — | 署名シークレット | 受信 Webhook の JWT 署名検証 |
+| `pkg/vonage/network` | Network API (CAMARA) | JWT + OAuth2 | SIM Swap 検知・Number Verification |
+| `pkg/vonage/account` | Account API | Key+Secret / Basic | 残高・設定・API シークレット管理 |
+| `pkg/vonage/pricing` | Pricing API | Key+Secret | 国別・プレフィックス別料金 |
+| `pkg/vonage/numbers` | Numbers API | Key+Secret | 電話番号の検索・購入・設定・解約 |
+| `pkg/vonage/numberinsight` | Number Insight API | Key+Secret | 番号情報（Basic/Standard/Advanced） |
+| `pkg/vonage/application` | Application API v2 | Basic | Vonage アプリケーション CRUD |
+| `pkg/vonage/users` | Users API | JWT | ユーザー管理（CRUD・ページング） |
+| `pkg/vonage/subaccounts` | Subaccounts API | Basic | サブアカウント・残高/クレジット振替 |
+| `pkg/vonage/redact` | Redact API | Basic | 個人情報の削除申請 |
+
+> **未対応 API:** Conversations / Audit / Media / Reports は他言語 SDK でも対応が分かれている API のため未対応です（必要になった時点で追加予定）。Meetings API と Number Insight v2 は Vonage 側で廃止済みです。
 
 ### パッケージ構成
 
@@ -42,28 +63,31 @@ VonageGoSDK/
 ├── pkg/vonage/              # SDK 本体（公開パッケージ）
 │   ├── auth.go              #   JWT 生成・RSA 鍵パース
 │   ├── client.go            #   統合クライアント
-│   ├── errors.go            #   エラー型
-│   ├── video/               #   Video API
-│   │   ├── client.go
-│   │   ├── token.go
-│   │   └── types.go
-│   ├── voice/               #   Voice API
-│   │   ├── client.go
-│   │   ├── ncco.go
-│   │   └── types.go
-│   ├── messages/            #   Messages API
-│   │   ├── client.go
-│   │   ├── webhook.go
-│   │   └── types.go
-│   └── verify/              #   Verify API
-│       ├── client.go
-│       └── types.go
-├── internal/service/        # VonaTrigger 向け後方互換ラッパー
-│   ├── vonage_video_v2.go
+│   ├── rest.go              #   共通 REST ヘルパー（APIClient / 認証方式）
+│   ├── errors.go            #   エラー型（RFC 7807 パース）
+│   ├── video/               #   Video API（セッション・トークン・録画・配信）
+│   ├── voice/               #   Voice API（発信・NCCO・通話操作）
+│   ├── messages/            #   Messages API（SMS/MMS/RCS/WhatsApp/Viber/Messenger）
+│   ├── verify/              #   Verify API（v2 + legacy v1・テンプレート）
+│   ├── sms/                 #   SMS API（レガシー・リクエスト署名）
+│   ├── webhooks/            #   受信 Webhook の JWT 署名検証
+│   ├── network/             #   Network API（SIM Swap / Number Verification）
+│   ├── account/             #   Account API（残高・設定・シークレット）
+│   ├── pricing/             #   Pricing API
+│   ├── numbers/             #   Numbers API
+│   ├── numberinsight/       #   Number Insight API
+│   ├── application/         #   Application API v2
+│   ├── users/               #   Users API
+│   ├── subaccounts/         #   Subaccounts API
+│   └── redact/              #   Redact API
+├── service/                 # 後方互換ラッパー（VonaTrigger 移行用・自己完結）
+│   ├── types.go
 │   ├── vonage_voice_v2.go
 │   ├── vonage_messages_v2.go
+│   ├── vonage_video_v2.go
 │   └── vonage_verify_v2.go
-├── service/                 # 旧サービス層（参考）
+├── internal/service/        # 旧 import パス向けエイリアス（Deprecated）
+├── doc/                     # 本ドキュメント・PlantUML ダイアグラム
 ├── go.mod
 └── README.md
 ```
@@ -244,15 +268,15 @@ client, err := video.NewClientFromCredentials(creds)
 
 ```go
 // 自動リレーセッション（デフォルト）
-session, err := client.CreateSession(ctx, nil)
+session, err := client.CreateSession(nil)
 
 // P2P セッション
-session, err := client.CreateSession(ctx, &video.CreateSessionOptions{
+session, err := client.CreateSession(&video.CreateSessionOptions{
     MediaMode: video.MediaModeRelayed,
 })
 
 // 特定地域のセッション
-session, err := client.CreateSession(ctx, &video.CreateSessionOptions{
+session, err := client.CreateSession(&video.CreateSessionOptions{
     Location: "ap-northeast-1",
 })
 ```
@@ -282,7 +306,7 @@ token, err := client.GenerateToken(session.SessionID).
 
 ```go
 // よくあるパターン：セッション作成 → トークン発行
-session, err := client.CreateSession(ctx, nil)
+session, err := client.CreateSession(nil)
 token, err := client.GenerateToken(session.SessionID).
     Role(video.RolePublisher).
     Build()
@@ -310,6 +334,58 @@ recordings, err := client.ListRecordings(ctx, sessionID)
 broadcast, err := client.StartBroadcast(ctx, sessionID, &video.BroadcastOptions{
     Outputs: video.BroadcastOutputs{
         HLS: &video.HLSConfig{},
+    },
+})
+```
+
+
+### シグナリング・モデレーション
+
+```go
+// セッション参加者全員へシグナル送信（アプリ内チャット等）
+client.Signal(ctx, sessionID, "chat", `{"text":"hello"}`)
+
+// 特定コネクションだけへ送信
+client.SignalConnection(ctx, sessionID, connectionID, "chat", "data")
+
+// 強制切断
+client.ForceDisconnect(ctx, sessionID, connectionID)
+
+// ミュート制御
+client.MuteStream(ctx, sessionID, streamID)   // 特定ストリームをミュート
+client.MuteAll(ctx, sessionID, nil)           // 全員ミュート（除外ストリーム指定可）
+client.DisableForceMute(ctx, sessionID)       // 強制ミュートモード解除
+
+// ストリーム情報
+streams, err := client.ListStreams(ctx, sessionID)
+stream, err := client.GetStream(ctx, sessionID, streamID)
+```
+
+### アーカイブ詳細 API
+
+`StartRecording` 系は簡易エイリアスです。細かいオプションはアーカイブ API を直接使います。
+
+```go
+archive, err := client.StartArchive(ctx, sessionID, &video.ArchiveOptions{
+    Name:       "meeting-2026-07-19",
+    Resolution: "1280x720",
+    OutputMode: video.OutputModeComposed,  // 1 ファイルに合成 / Individual で個別
+})
+
+client.StopArchive(ctx, archive.ID)
+list, err := client.ListArchives(ctx, &video.ListArchiveOptions{SessionID: sessionID})
+client.GetArchive(ctx, archive.ID)
+client.DeleteArchive(ctx, archive.ID)
+```
+
+### SIP 接続
+
+```go
+resp, err := client.DialSIP(ctx, &video.SIPDialOptions{
+    SessionID: sessionID,
+    Token:     token,
+    SIP: video.SIPOptions{
+        URI: "sip:user@sip.example.com;transport=tls",
     },
 })
 ```
@@ -674,6 +750,72 @@ client.SendWhatsAppImage(ctx, "81901234567", "https://example.com/map.jpg", "地
 client.SendMMS(ctx, "81901234567", "https://example.com/clue.jpg", "手がかり")
 ```
 
+
+### RCS / Messenger / リッチメッセージ
+
+```go
+// RCS テキスト（From には RCS エージェント ID を指定）
+resp, err := client.NewMessage().
+    From("MyRCSAgent").
+    To("81901234567").
+    RCS().
+    Text("RCS メッセージです").
+    Send(ctx)
+
+// Facebook Messenger
+resp, err := client.NewMessage().
+    From("page-id").
+    To("recipient-psid").
+    Messenger().
+    Text("Hello from Messenger!").
+    Send(ctx)
+
+// WhatsApp テンプレート（事前承認済みテンプレート）
+resp, err := client.NewMessage().
+    To("81901234567").
+    WhatsApp().
+    Template("verify_code", "ja", "123456").
+    Send(ctx)
+
+// WhatsApp 位置情報
+resp, err := client.NewMessage().
+    To("81901234567").
+    WhatsApp().
+    Location(35.6812, 139.7671, "東京駅", "東京都千代田区丸の内1丁目").
+    Send(ctx)
+
+// その他: Vcard(url) / Sticker(url) / StickerID(id) / Custom(payload)
+```
+
+### 配信オプション（TTL / Webhook / フェイルオーバー）
+
+RCS が届かない端末に SMS で自動フェイルオーバーする例:
+
+```go
+resp, err := client.NewMessage().
+    To("81901234567").
+    From("MyRCSAgent").
+    RCS().
+    Text("重要なお知らせ").
+    TTL(600).                                     // 600 秒で配信を打ち切り
+    WebhookURL("https://example.com/status").     // ステータス Webhook 上書き
+    WebhookVersion("v1").
+    Failover(
+        client.NewMessage().To("81901234567").SMS().Text("重要なお知らせ").Request(),
+    ).
+    Send(ctx)
+```
+
+### メッセージの状態更新
+
+```go
+// WhatsApp / RCS の受信メッセージを既読にする
+client.MarkAsRead(ctx, messageUUID)
+
+// RCS 送信済みメッセージの取り消し
+client.RevokeMessage(ctx, messageUUID)
+```
+
 ### Webhook ハンドリング
 
 ![Webhookハンドリングフロー](https://www.plantuml.com/plantuml/proxy?src=https://raw.githubusercontent.com/oic0310/VonageGoSDK/develop/doc/diagrams/webhook-handling.puml)
@@ -754,6 +896,7 @@ messages.ChannelMMS        // "mms"
 messages.ChannelWhatsApp   // "whatsapp"
 messages.ChannelViber      // "viber_service"
 messages.ChannelMessenger  // "messenger"
+messages.ChannelRCS        // "rcs"
 ```
 
 ---
@@ -893,9 +1036,285 @@ check, err := client.CheckV2(ctx, requestID, code)
 
 ---
 
+## SMS API（レガシー）
+
+新規開発では [Messages API](#messages-api) が推奨ですが、既存システムとの互換やリクエスト署名が必要な場合はレガシー SMS API を使います。
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/sms"
+
+creds, _ := vonage.NewCredentials(vonage.WithAPIKey("api-key", "api-secret"))
+client, _ := sms.NewClientFromCredentials(creds)
+
+resp, err := client.SendSMS(ctx, "VONAGE", "81901234567", "こんにちは！",
+    sms.WithType(sms.MessageTypeUnicode), // 日本語は unicode
+    sms.WithClientRef("campaign-001"),
+    sms.WithStatusReport(true),           // 配信レポートを受け取る
+)
+if err != nil {
+    // ステータス != "0" は *sms.MessageError として返る
+}
+fmt.Println("Message ID:", resp.Messages[0].MessageID)
+```
+
+### リクエスト署名
+
+```go
+// 署名付き送信（api_secret の代わりに sig + timestamp を送る）
+client, _ := sms.NewClientFromCredentials(creds,
+    sms.WithSignatureSecret("signature-secret", sms.SignatureMD5Hash),
+)
+
+// 受信 Webhook / 配信レポートの署名検証
+if !sms.VerifySignature(r.URL.Query(), "signature-secret", sms.SignatureMD5Hash) {
+    http.Error(w, "invalid signature", http.StatusUnauthorized)
+    return
+}
+```
+
+署名方式: `SignatureMD5Hash`（連結+MD5）/ `SignatureHMACMD5` / `SignatureHMACSHA1` / `SignatureHMACSHA256` / `SignatureHMACSHA512`
+
+---
+
+## Webhook 署名検証
+
+Messages / Voice の受信 Webhook には、署名シークレットで HS256 署名された JWT が `Authorization: Bearer` ヘッダーに付与されます。改ざん・なりすまし防止のため必ず検証してください。
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/webhooks"
+
+func inboundHandler(w http.ResponseWriter, r *http.Request) {
+    claims, body, err := webhooks.VerifyRequest(r, os.Getenv("VONAGE_SIGNATURE_SECRET"))
+    if err != nil {
+        w.WriteHeader(http.StatusUnauthorized)
+        return
+    }
+
+    // claims.APIKey で送信元アカウントを確認できる
+    // body は検証済みの生ボディ（payload_hash 照合済み）
+    msg, _ := messages.ParseInboundMessage(body)
+    fmt.Println("From:", msg.From, "APIKey:", claims.APIKey)
+    w.WriteHeader(http.StatusOK)
+}
+```
+
+- `VerifyJWT(token, secret)` — トークン単体の検証（HS256 以外のアルゴリズムは拒否）
+- `VerifyPayloadHash(claims, body)` — ボディの SHA-256 ハッシュ照合
+- `VerifyRequest(r, secret)` — 上記をまとめて実行し、検証済みボディを返す
+
+---
+
+## Network API（SIM Swap / Number Verification）
+
+通信キャリアのネットワーク情報を利用する CAMARA 標準 API です。アカウント乗っ取り・スミッシング対策などの不正検知に使います。
+
+> ⚠️ Network API の利用には Vonage での事前申請（Network Registry）が必要です。
+
+### SIM Swap 検知
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/network"
+
+// アプリケーション認証（JWT）が必要
+client, _ := network.NewSIMSwapClientFromCredentials(creds)
+
+// 直近 240 時間以内に SIM 交換されたか
+swapped, err := client.Check(ctx, "+819012345678", 240)
+if swapped {
+    // SMS OTP の送信を保留するなどの対策
+}
+
+// 最後に SIM 交換された日時を取得
+changedAt, err := client.RetrieveDate(ctx, "+819012345678")
+```
+
+OAuth2 CIBA フロー（`bc-authorize` → `token`）は内部で自動実行されます。
+
+### Number Verification
+
+端末のモバイル回線経由で電話番号を検証する 3-legged フローです（SMS 不要の本人確認）。
+
+```go
+client, _ := network.NewNumberVerificationClientFromCredentials(creds)
+
+// 1. ユーザーの端末（モバイル回線）を認可 URL へリダイレクト
+authURL := client.AuthURL("https://example.com/callback", "state123")
+
+// 2. コールバックで受け取った code をアクセストークンに交換
+token, err := client.ExchangeCode(ctx, code, "https://example.com/callback")
+
+// 3. 番号を検証（ネットワークが「この回線の番号か」を判定）
+verified, err := client.Verify(ctx, token, "+819012345678")
+```
+
+低レベルの OAuth 操作は `network.OAuthClient`（`Authorize` / `ExchangeCIBA` / `ExchangeAuthorizationCode` / `RequestCIBAToken`）で直接行えます。
+
+---
+
+## アカウント・番号管理 API
+
+### Account API
+
+残高・アカウント設定・API シークレットを管理します。
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/account"
+
+client, _ := account.NewClientFromCredentials(creds)
+
+// 残高照会
+balance, _ := client.GetBalance(ctx)
+fmt.Printf("残高: EUR %.4f (自動リロード: %v)\n", balance.Value, balance.AutoReload)
+
+// デフォルト Webhook URL の設定
+client.UpdateSettings(ctx, &account.SettingsRequest{
+    MOCallbackURL: "https://example.com/inbound",
+    DRCallbackURL: "https://example.com/dlr",
+})
+
+// API シークレットのローテーション
+secrets, _ := client.ListSecrets(ctx)
+client.CreateSecret(ctx, "NewSecret123!")
+client.DeleteSecret(ctx, oldSecretID)
+```
+
+### Pricing API
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/pricing"
+
+client, _ := pricing.NewClientFromCredentials(creds)
+
+jp, _ := client.GetCountryPricing(ctx, pricing.TypeSMS, "JP")   // 国別料金
+pre, _ := client.GetPrefixPricing(ctx, pricing.TypeVoice, "81") // プレフィックス別
+all, _ := client.GetFullPricing(ctx, pricing.TypeSMS)           // 全国一覧
+```
+
+### Numbers API
+
+電話番号の検索・購入・設定・解約を行います。
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/numbers"
+
+client, _ := numbers.NewClientFromCredentials(creds)
+
+// 購入可能な番号を検索
+res, _ := client.Search(ctx, "JP", &numbers.SearchOptions{
+    Type:     numbers.TypeMobileLVN,
+    Features: "SMS,VOICE",
+})
+
+// 購入 → Webhook 設定 → 解約
+client.Buy(ctx, "JP", "81501234567", "")
+client.Update(ctx, "JP", "81501234567", &numbers.UpdateOptions{
+    MOHTTPURL: "https://example.com/inbound",
+    AppID:     "your-app-id",
+})
+client.Cancel(ctx, "JP", "81501234567", "")
+
+// 保有番号一覧
+owned, _ := client.List(ctx, nil)
+```
+
+### Number Insight API
+
+電話番号の有効性・キャリア・ローミング状態を調べます。
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/numberinsight"
+
+client, _ := numberinsight.NewClientFromCredentials(creds)
+
+basic, _ := client.Basic(ctx, "819012345678", nil)     // 国・フォーマット
+std, _ := client.Standard(ctx, "819012345678", nil)    // + キャリア・ポート状況
+adv, _ := client.Advanced(ctx, "819012345678", nil)    // + 有効性・到達性・ローミング
+
+// Advanced 非同期（結果は callback URL へ POST される）
+async, _ := client.AdvancedAsync(ctx, "819012345678", "https://example.com/ni", nil)
+```
+
+### Applications API
+
+Vonage アプリケーション（Voice / Messages / RTC / Verify 等の設定）を CRUD します。
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/application"
+
+client, _ := application.NewClientFromCredentials(creds)
+
+app, _ := client.Create(ctx, &application.Application{
+    Name: "my-app",
+    Capabilities: &application.Capabilities{
+        Messages: &application.MessagesCapability{
+            Webhooks: &application.MessagesWebhooks{
+                InboundURL: &application.Webhook{Address: "https://example.com/inbound", HTTPMethod: "POST"},
+                StatusURL:  &application.Webhook{Address: "https://example.com/status", HTTPMethod: "POST"},
+            },
+        },
+    },
+})
+
+apps, _ := client.List(ctx, nil)
+client.Update(ctx, app.ID, app)
+client.Delete(ctx, app.ID)
+```
+
+### Users API
+
+Conversation / Voice で使うユーザーを管理します（アプリケーション JWT 認証）。
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/users"
+
+client, _ := users.NewClientFromCredentials(creds)
+
+user, _ := client.Create(ctx, &users.User{Name: "alice", DisplayName: "Alice"})
+all, _ := client.ListAll(ctx, nil)  // カーソルページングを自動で辿る
+client.Update(ctx, user.ID, user)
+client.Delete(ctx, user.ID)
+```
+
+### Subaccounts API
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/subaccounts"
+
+client, _ := subaccounts.NewClientFromCredentials(creds)  // プライマリアカウントの認証情報
+
+list, _ := client.List(ctx)
+sub, _ := client.Create(ctx, &subaccounts.CreateSubaccountRequest{Name: "dept-a"})
+
+// 残高・クレジットの振替
+client.TransferBalance(ctx, &subaccounts.TransferRequest{
+    From: "primary-key", To: sub.APIKey, Amount: 10.0,
+})
+
+// 番号の付け替え
+client.TransferNumber(ctx, &subaccounts.NumberTransferRequest{
+    From: "primary-key", To: sub.APIKey, Number: "81501234567", Country: "JP",
+})
+```
+
+### Redact API
+
+GDPR 等の対応として、送受信レコードから個人情報を削除します。
+
+```go
+import "github.com/oic0310/VonageGoSDK/pkg/vonage/redact"
+
+client, _ := redact.NewClientFromCredentials(creds)
+client.RedactTransaction(ctx, messageID, redact.ProductSMS,
+    &redact.TransactionOptions{Type: redact.TypeOutbound})
+```
+
+---
+
 ## 移行ガイド
 
 既存の `VonageService` を使ったコードを SDK ベースに段階移行できます。
+
+> **モジュールパスについて:** 本リポジトリのモジュールパスは `github.com/oic0310/VonageGoSDK` に統一されました（旧 `github.com/vonatrigger/poc`）。互換ラッパーは自己完結の `service/` パッケージに実装されており、旧 `internal/service/` は `service/` への型エイリアス（Deprecated）として残っています。
 
 ### 移行パターン
 
@@ -968,30 +1387,46 @@ SDK の全 API を組み合わせた VonaTrigger の謎解きイベントフロ�
 
 ### エラーハンドリング
 
+すべての API エラーは `*vonage.Error` として返ります（RFC 7807 problem+json をパース済み）。
+
 ```go
-import vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
+import (
+    "errors"
+
+    vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
+)
 
 resp, err := client.SendSMS(ctx, to, text)
 if err != nil {
     // Vonage API エラーかチェック
-    var apiErr *vonage.APIError
+    var apiErr *vonage.Error
     if errors.As(err, &apiErr) {
-        fmt.Printf("HTTP %d: %s\n", apiErr.StatusCode, apiErr.Body)
+        fmt.Printf("HTTP %d: %s - %s\n", apiErr.StatusCode, apiErr.Title, apiErr.Detail)
+
+        switch {
+        case apiErr.IsUnauthorized():  // 401
+        case apiErr.IsForbidden():     // 403
+        case apiErr.IsNotFound():      // 404
+        case apiErr.IsRateLimited():   // 429
+        }
     }
     // その他のエラー（ネットワーク、JSON パース等）
     return err
 }
 ```
 
+パッケージ固有のエラー型もあります: レガシー SMS の `*sms.MessageError`（ステータスコード + 説明）、Numbers の `*numbers.Error`（error-code）、Number Insight の `*numberinsight.Error`（status + message）。
+
 ### 定義済みエラー
 
 ```go
-vonage.ErrNotConfigured  // 認証情報が未設定
-vonage.ErrUnauthorized   // 認証失敗（401）
-vonage.ErrForbidden      // アクセス拒否（403）
-vonage.ErrNotFound       // リソースが見つからない（404）
-vonage.ErrServerError    // サーバーエラー（5xx）
+vonage.ErrNotConfigured      // 認証情報が未設定
+vonage.ErrPrivateKeyMissing  // 秘密鍵が未設定（JWT 認証が必要な API）
+vonage.ErrSessionNotFound    // Video セッションが見つからない
+vonage.ErrSessionExpired     // Video セッションの有効期限切れ
 ```
+
+HTTP ステータスの判定は `*vonage.Error` のメソッド（`IsUnauthorized()` / `IsForbidden()` / `IsNotFound()` / `IsRateLimited()`）を使ってください。
 
 ---
 
@@ -1012,6 +1447,7 @@ vonage.ErrServerError    // サーバーエラー（5xx）
 | [`video-session-sequence.puml`](diagrams/video-session-sequence.puml) | シーケンス図 | セッション管理と録画 |
 | [`migration.puml`](diagrams/migration.puml) | コンポーネント図 | 旧サービスからの段階的移行パターン |
 | [`vonatrigger-integration.puml`](diagrams/vonatrigger-integration.puml) | シーケンス図 | 全 API 統合利用（イベントフロー） |
+| [`network-sequence.puml`](diagrams/network-sequence.puml) | シーケンス図 | Network API（SIM Swap CIBA / Number Verification） |
 
 ### ローカルでの描画
 
@@ -1092,11 +1528,29 @@ jobs:
 | | `NewMessage().To().SMS().Text().Send()` | Fluent Builder |
 | | `NewWebhookHandler().OnInbound().OnStatus()` | Webhook ハンドラ |
 | | `ParseInboundMessage()` | 受信パース（新旧自動判別） |
+| **Video（追加）** | `Signal()` / `SignalConnection()` | シグナリング |
+| | `ForceDisconnect()` / `MuteStream()` / `MuteAll()` | モデレーション |
+| | `StartArchive()` 系 / `ListStreams()` / `DialSIP()` | アーカイブ・ストリーム・SIP |
 | **Verify** | `StartVerification()` | 認証開始（v1/v2 自動選択） |
 | | `CheckVerification()` | コード検証 |
 | | `CancelVerification()` | 認証キャンセル |
-| | `StartV1()` / `StartV2()` | API バージョン明示指定 |
+| | `StartV1()` / `StartV2()` / `NextWorkflow()` | API バージョン明示指定 |
+| | `ListTemplates()` / `CreateTemplateFragment()` 等 | v2 テンプレート管理 |
+| **SMS (レガシー)** | `SendSMS()` / `Send()` | 旧 SMS API 送信 |
+| | `GenerateSignature()` / `VerifySignature()` | リクエスト署名 |
+| **Webhooks** | `VerifyRequest()` / `VerifyJWT()` | 受信 Webhook の署名検証 |
+| **Network** | `SIMSwapClient.Check()` / `RetrieveDate()` | SIM Swap 検知 |
+| | `NumberVerificationClient.AuthURL()` / `ExchangeCode()` / `Verify()` | 番号検証 |
+| **Account** | `GetBalance()` / `TopUp()` / `UpdateSettings()` | 残高・設定 |
+| | `ListSecrets()` / `CreateSecret()` / `DeleteSecret()` | API シークレット |
+| **Pricing** | `GetCountryPricing()` / `GetPrefixPricing()` / `GetFullPricing()` | 料金照会 |
+| **Numbers** | `Search()` / `Buy()` / `Update()` / `Cancel()` / `List()` | 番号管理 |
+| **Number Insight** | `Basic()` / `Standard()` / `Advanced()` / `AdvancedAsync()` | 番号情報 |
+| **Applications** | `List()` / `Create()` / `Get()` / `Update()` / `Delete()` | アプリ CRUD |
+| **Users** | `List()` / `ListAll()` / `Create()` / `Update()` / `Delete()` | ユーザー管理 |
+| **Subaccounts** | `List()` / `Create()` / `Update()` | サブアカウント |
+| | `TransferBalance()` / `TransferCredit()` / `TransferNumber()` | 振替 |
+| **Redact** | `RedactTransaction()` | 個人情報削除 |
 
 ---
-
 

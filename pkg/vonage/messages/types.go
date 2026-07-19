@@ -15,6 +15,7 @@ const (
 	ChannelWhatsApp  Channel = "whatsapp"
 	ChannelViber     Channel = "viber_service"
 	ChannelMessenger Channel = "messenger"
+	ChannelRCS       Channel = "rcs"
 )
 
 // MessageType represents the type of message content
@@ -28,6 +29,9 @@ const (
 	MessageTypeFile     MessageType = "file"
 	MessageTypeCustom   MessageType = "custom"
 	MessageTypeTemplate MessageType = "template"
+	MessageTypeVcard    MessageType = "vcard"
+	MessageTypeLocation MessageType = "location"
+	MessageTypeSticker  MessageType = "sticker"
 )
 
 // ========================================
@@ -43,10 +47,25 @@ type SendRequest struct {
 	Channel     Channel     `json:"channel"`
 
 	// MMS / WhatsApp / Rich content
-	Image    *MediaContent `json:"image,omitempty"`
-	Audio    *MediaContent `json:"audio,omitempty"`
-	Video    *MediaContent `json:"video,omitempty"`
-	File     *MediaContent `json:"file,omitempty"`
+	Image *MediaContent `json:"image,omitempty"`
+	Audio *MediaContent `json:"audio,omitempty"`
+	Video *MediaContent `json:"video,omitempty"`
+	File  *MediaContent `json:"file,omitempty"`
+
+	// vCard content (message_type "vcard")
+	Vcard *VcardContent `json:"vcard,omitempty"`
+
+	// Location content (message_type "location", WhatsApp)
+	Location *LocationContent `json:"location,omitempty"`
+
+	// Template content (message_type "template", WhatsApp)
+	Template *TemplateContent `json:"template,omitempty"`
+
+	// Sticker content (message_type "sticker", WhatsApp)
+	Sticker *StickerContent `json:"sticker,omitempty"`
+
+	// Custom payload (message_type "custom", WhatsApp/RCS)
+	Custom map[string]interface{} `json:"custom,omitempty"`
 
 	// WhatsApp specific
 	WhatsApp *WhatsAppOptions `json:"whatsapp,omitempty"`
@@ -55,8 +74,40 @@ type SendRequest struct {
 	ClientRef string `json:"client_ref,omitempty"`
 
 	// Webhook URL override (per-message)
-	WebhookURL    string `json:"webhook_url,omitempty"`
+	WebhookURL     string `json:"webhook_url,omitempty"`
 	WebhookVersion string `json:"webhook_version,omitempty"`
+
+	// TTL is the message time-to-live in seconds
+	TTL int `json:"ttl,omitempty"`
+
+	// Failover lists messages to send if this message fails
+	Failover []*SendRequest `json:"failover,omitempty"`
+}
+
+// VcardContent represents a vCard attachment
+type VcardContent struct {
+	URL string `json:"url"`
+}
+
+// LocationContent represents a location message (WhatsApp)
+type LocationContent struct {
+	Latitude  float64 `json:"lat"`
+	Longitude float64 `json:"long"`
+	Name      string  `json:"name,omitempty"`
+	Address   string  `json:"address,omitempty"`
+}
+
+// TemplateContent represents a template message (WhatsApp)
+type TemplateContent struct {
+	Name       string        `json:"name"`
+	Parameters []interface{} `json:"parameters,omitempty"`
+}
+
+// StickerContent represents a sticker message (WhatsApp).
+// Either URL or ID should be set, not both.
+type StickerContent struct {
+	URL string `json:"url,omitempty"`
+	ID  string `json:"id,omitempty"`
 }
 
 // SendResponse represents the Vonage Messages API response
@@ -80,8 +131,8 @@ type WhatsAppOptions struct {
 
 // WhatsAppTemplate represents a WhatsApp template message
 type WhatsAppTemplate struct {
-	Name       string                    `json:"name"`
-	Parameters []WhatsAppTemplateParam   `json:"parameters,omitempty"`
+	Name       string                  `json:"name"`
+	Parameters []WhatsAppTemplateParam `json:"parameters,omitempty"`
 }
 
 // WhatsAppTemplateParam represents a template parameter
@@ -189,9 +240,9 @@ func (s Status) IsTerminal() bool {
 
 // Error represents an error in a status webhook
 type Error struct {
-	Type    string `json:"type,omitempty"`
-	Title   string `json:"title,omitempty"`
-	Detail  string `json:"detail,omitempty"`
+	Type     string `json:"type,omitempty"`
+	Title    string `json:"title,omitempty"`
+	Detail   string `json:"detail,omitempty"`
 	Instance string `json:"instance,omitempty"`
 }
 
@@ -219,5 +270,26 @@ func WithClientRef(ref string) SendOption {
 func WithWebhookURL(url string) SendOption {
 	return func(r *SendRequest) {
 		r.WebhookURL = url
+	}
+}
+
+// WithWebhookVersion sets the webhook version ("v0.1" or "v1") for this message
+func WithWebhookVersion(version string) SendOption {
+	return func(r *SendRequest) {
+		r.WebhookVersion = version
+	}
+}
+
+// WithTTL sets the message time-to-live in seconds
+func WithTTL(seconds int) SendOption {
+	return func(r *SendRequest) {
+		r.TTL = seconds
+	}
+}
+
+// WithFailover sets failover messages to send if the primary message fails
+func WithFailover(reqs ...*SendRequest) SendOption {
+	return func(r *SendRequest) {
+		r.Failover = reqs
 	}
 }

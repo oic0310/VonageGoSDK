@@ -1,6 +1,7 @@
 package vonage
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 )
@@ -51,6 +52,28 @@ func NewError(statusCode int, body string) *Error {
 		StatusCode: statusCode,
 		Raw:        body,
 	}
+}
+
+// ParseAPIError builds an *Error from an HTTP status code and response body,
+// decoding RFC 7807 problem-details fields when present.
+func ParseAPIError(statusCode int, body []byte) *Error {
+	e := &Error{
+		StatusCode: statusCode,
+		Raw:        string(body),
+	}
+	var pd struct {
+		Type     string `json:"type"`
+		Title    string `json:"title"`
+		Detail   string `json:"detail"`
+		Instance string `json:"instance"`
+	}
+	if err := json.Unmarshal(body, &pd); err == nil {
+		e.Type = pd.Type
+		e.Title = pd.Title
+		e.Detail = pd.Detail
+		e.Instance = pd.Instance
+	}
+	return e
 }
 
 // Common errors

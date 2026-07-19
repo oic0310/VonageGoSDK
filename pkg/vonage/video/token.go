@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
-	vonage "github.com/vonatrigger/poc/pkg/vonage"
+	vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
 )
 
 // TokenGenerator generates tokens for Vonage Video sessions

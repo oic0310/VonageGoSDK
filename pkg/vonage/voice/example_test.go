@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	vonage "github.com/vonatrigger/poc/pkg/vonage"
-	"github.com/vonatrigger/poc/pkg/vonage/voice"
+	vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
+	"github.com/oic0310/VonageGoSDK/pkg/vonage/voice"
 )
 
 func ExampleClient_createCall() {
@@ -96,13 +96,13 @@ func ExampleNCCOBuilder_talkAndInput() {
 	// Talk then listen for speech (VonaTrigger pattern)
 	ncco := voice.NewNCCO().
 		Talk("お電話ありがとうございます。何かお手伝いできることはありますか？").
-			Japanese().BargeIn().Done().
+		Japanese().BargeIn().Done().
 		Input().Speech().
-			EventURL("https://example.com/input").
-			EndOnSilence(1.5).
-			StartTimeout(5).
-			MaxDuration(30).
-			Done().
+		EventURL("https://example.com/input").
+		EndOnSilence(1.5).
+		StartTimeout(5).
+		MaxDuration(30).
+		Done().
 		Build()
 
 	data, _ := ncco.JSON()
@@ -114,11 +114,11 @@ func ExampleNCCOBuilder_streamAndInput() {
 	ncco := voice.NewNCCO().
 		Stream("https://s3.amazonaws.com/bucket/audio.mp3").Done().
 		Input().Speech().
-			EventURL("https://example.com/input?conversationId=xxx").
-			EndOnSilence(1.5).
-			StartTimeout(5).
-			MaxDuration(30).
-			Done().
+		EventURL("https://example.com/input?conversationId=xxx").
+		EndOnSilence(1.5).
+		StartTimeout(5).
+		MaxDuration(30).
+		Done().
 		Build()
 
 	data, _ := ncco.JSON()
@@ -129,12 +129,12 @@ func ExampleNCCOBuilder_dtmfMenu() {
 	// DTMF menu with multiple options
 	ncco := voice.NewNCCO().
 		Talk("メニューを選択してください。1はヒント、2はストーリー、3は終了です。").
-			Japanese().BargeIn().Done().
+		Japanese().BargeIn().Done().
 		Input().DTMF().
-			EventURL("https://example.com/dtmf-input").
-			MaxDigits(1).
-			TimeOut(10).
-			Done().
+		EventURL("https://example.com/dtmf-input").
+		MaxDigits(1).
+		TimeOut(10).
+		Done().
 		Build()
 
 	data, _ := ncco.JSON()
@@ -146,12 +146,12 @@ func ExampleNCCOBuilder_record() {
 	ncco := voice.NewNCCO().
 		Talk("メッセージを残してください。").Japanese().Done().
 		Record().
-			Format("mp3").
-			BeepStart().
-			EndOnSilence(3).
-			EndOnKey("#").
-			EventURL("https://example.com/recording").
-			Done().
+		Format("mp3").
+		BeepStart().
+		EndOnSilence(3).
+		EndOnKey("#").
+		EventURL("https://example.com/recording").
+		Done().
 		Talk("メッセージを受け付けました。ありがとうございます。").Japanese().Done().
 		Build()
 

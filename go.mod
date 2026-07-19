@@ -1,4 +1,4 @@
-module github.com/vonatrigger/poc
+module github.com/oic0310/VonageGoSDK
 
 go 1.22
 

@@ -1,0 +1,37 @@
+@startuml network-sequence
+title Network API（SIM Swap / Number Verification）
+
+skinparam defaultFontName "sans-serif"
+
+== SIM Swap（バックエンド CIBA フロー）==
+
+participant "アプリ\n(SIMSwapClient)" as App
+participant "Vonage OAuth2\napi-eu.vonage.com" as OAuth
+participant "CAMARA API\n/camara/sim-swap" as Camara
+participant "通信キャリア" as Carrier
+
+App -> OAuth : POST /oauth2/bc-authorize\nBearer <アプリJWT>\nlogin_hint=tel:+8190..., scope=#check-sim-swap
+OAuth --> App : auth_req_id
+App -> OAuth : POST /oauth2/token\ngrant_type=ciba, auth_req_id
+OAuth --> App : access_token
+App -> Camara : POST /v040/check\nBearer <access_token>\n{phoneNumber, maxAge:240}
+Camara -> Carrier : SIM 交換履歴照会
+Carrier --> Camara : 結果
+Camara --> App : {swapped: true/false}
+
+== Number Verification（3-legged フロー）==
+
+actor "ユーザー端末\n(モバイル回線)" as Device
+participant "アプリ\n(NumberVerificationClient)" as App2
+participant "Vonage OIDC\noidc.idp.vonage.com" as OIDC
+
+App2 -> Device : AuthURL() へリダイレクト
+Device -> OIDC : GET /oauth2/auth\n(キャリア回線でアクセス)
+OIDC --> Device : redirect_uri へ code 付与
+Device -> App2 : callback (code)
+App2 -> OAuth : POST /oauth2/token\ngrant_type=authorization_code
+OAuth --> App2 : access_token
+App2 -> Camara : POST /number-verification/v031/verify\n{phoneNumber}
+Camara --> App2 : {devicePhoneNumberVerified: true/false}
+
+@enduml

@@ -12,7 +12,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	vonage "github.com/vonatrigger/poc/pkg/vonage"
+	vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
 )
 
 const (
@@ -26,6 +26,7 @@ const (
 // Client handles Vonage Video API operations
 type Client struct {
 	appID        string
+	baseURL      string
 	jwtGenerator *vonage.JWTGenerator
 	httpClient   *http.Client
 
@@ -44,10 +45,18 @@ func WithHTTPClient(httpClient *http.Client) ClientOption {
 	}
 }
 
+// WithBaseURL overrides the base URL (useful for testing)
+func WithBaseURL(url string) ClientOption {
+	return func(c *Client) {
+		c.baseURL = url
+	}
+}
+
 // NewClient creates a new Vonage Video API client
 func NewClient(appID string, jwtGenerator *vonage.JWTGenerator, opts ...ClientOption) *Client {
 	c := &Client{
 		appID:        appID,
+		baseURL:      BaseURL,
 		jwtGenerator: jwtGenerator,
 		httpClient:   &http.Client{Timeout: 30 * time.Second},
 		sessions:     make(map[string]*Session),
@@ -147,7 +156,7 @@ func (c *Client) createSessionViaAPI(opts *CreateSessionOptions) (*Session, erro
 		return nil, fmt.Errorf("failed to generate API JWT: %w", err)
 	}
 
-	apiURL := fmt.Sprintf("%s/session/create", BaseURL)
+	apiURL := fmt.Sprintf("%s/session/create", c.baseURL)
 
 	// Build form data for session options
 	formData := url.Values{}

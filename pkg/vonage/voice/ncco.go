@@ -41,19 +41,19 @@ type Action struct {
 	MaxDuration  int      `json:"maxDuration,omitempty"`
 
 	// DTMF specific (within Input)
-	MaxDigits  int    `json:"maxDigits,omitempty"`
+	MaxDigits    int  `json:"maxDigits,omitempty"`
 	SubmitOnHash bool `json:"submitOnHash,omitempty"`
-	TimeOut    int    `json:"timeOut,omitempty"`
+	TimeOut      int  `json:"timeOut,omitempty"`
 
 	// Notify action
 	Payload map[string]interface{} `json:"payload,omitempty"`
 
 	// Record action
-	Format       string   `json:"format,omitempty"`
-	BeepStart    *bool    `json:"beepStart,omitempty"`
-	EndOnKey     string   `json:"endOnKey,omitempty"`
-	Channels     int      `json:"channels,omitempty"`
-	Split        string   `json:"split,omitempty"`
+	Format    string `json:"format,omitempty"`
+	BeepStart *bool  `json:"beepStart,omitempty"`
+	EndOnKey  string `json:"endOnKey,omitempty"`
+	Channels  int    `json:"channels,omitempty"`
+	Split     string `json:"split,omitempty"`
 }
 
 // ========================================
@@ -390,7 +390,7 @@ func TalkAndInput(text, language, voiceName, inputEventURL string, endOnSilence 
 	return NewNCCO().
 		Talk(text).VoiceName(voiceName).Language(language).Done().
 		Input().Speech().EventURL(inputEventURL).
-			EndOnSilence(endOnSilence).StartTimeout(5).MaxDuration(30).Done().
+		EndOnSilence(endOnSilence).StartTimeout(5).MaxDuration(30).Done().
 		Build()
 }
 
@@ -406,7 +406,7 @@ func TalkAndInputJapanese(text, inputEventURL string) NCCO {
 	return NewNCCO().
 		Talk(text).Japanese().Done().
 		Input().Speech().EventURL(inputEventURL).
-			EndOnSilence(1.5).StartTimeout(5).MaxDuration(30).Done().
+		EndOnSilence(1.5).StartTimeout(5).MaxDuration(30).Done().
 		Build()
 }
 
@@ -415,7 +415,7 @@ func StreamAndInput(audioURL, inputEventURL string, endOnSilence float64) NCCO {
 	return NewNCCO().
 		Stream(audioURL).Done().
 		Input().Speech().EventURL(inputEventURL).
-			EndOnSilence(endOnSilence).StartTimeout(5).MaxDuration(30).Done().
+		EndOnSilence(endOnSilence).StartTimeout(5).MaxDuration(30).Done().
 		Build()
 }
 

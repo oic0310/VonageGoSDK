@@ -11,7 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	vonage "github.com/vonatrigger/poc/pkg/vonage"
+	vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
 )
 
 const (
@@ -290,6 +290,18 @@ func (b *MessageBuilder) Viber() *MessageBuilder {
 	return b
 }
 
+// RCS sets the channel to RCS
+func (b *MessageBuilder) RCS() *MessageBuilder {
+	b.req.Channel = ChannelRCS
+	return b
+}
+
+// Messenger sets the channel to Facebook Messenger
+func (b *MessageBuilder) Messenger() *MessageBuilder {
+	b.req.Channel = ChannelMessenger
+	return b
+}
+
 // Text sets the message text
 func (b *MessageBuilder) Text(text string) *MessageBuilder {
 	b.req.MessageType = MessageTypeText
@@ -325,15 +337,154 @@ func (b *MessageBuilder) File(url, name string) *MessageBuilder {
 	return b
 }
 
+// Vcard sets the message to a vCard attachment
+func (b *MessageBuilder) Vcard(url string) *MessageBuilder {
+	b.req.MessageType = MessageTypeVcard
+	b.req.Vcard = &VcardContent{URL: url}
+	return b
+}
+
+// Location sets the message to a location (WhatsApp)
+func (b *MessageBuilder) Location(lat, long float64, name, address string) *MessageBuilder {
+	b.req.MessageType = MessageTypeLocation
+	b.req.Location = &LocationContent{
+		Latitude:  lat,
+		Longitude: long,
+		Name:      name,
+		Address:   address,
+	}
+	return b
+}
+
+// Template sets the message to a WhatsApp template. The locale is applied
+// with the "deterministic" policy as required by the Messages API.
+func (b *MessageBuilder) Template(name, locale string, params ...string) *MessageBuilder {
+	b.req.MessageType = MessageTypeTemplate
+	tpl := &TemplateContent{Name: name}
+	for _, p := range params {
+		tpl.Parameters = append(tpl.Parameters, p)
+	}
+	b.req.Template = tpl
+	b.req.WhatsApp = &WhatsAppOptions{
+		Policy: "deterministic",
+		Locale: locale,
+	}
+	return b
+}
+
+// Sticker sets the message to a sticker referenced by URL (WhatsApp)
+func (b *MessageBuilder) Sticker(url string) *MessageBuilder {
+	b.req.MessageType = MessageTypeSticker
+	b.req.Sticker = &StickerContent{URL: url}
+	return b
+}
+
+// StickerID sets the message to a sticker referenced by ID (WhatsApp)
+func (b *MessageBuilder) StickerID(id string) *MessageBuilder {
+	b.req.MessageType = MessageTypeSticker
+	b.req.Sticker = &StickerContent{ID: id}
+	return b
+}
+
+// Custom sets a custom payload (WhatsApp/RCS)
+func (b *MessageBuilder) Custom(payload map[string]interface{}) *MessageBuilder {
+	b.req.MessageType = MessageTypeCustom
+	b.req.Custom = payload
+	return b
+}
+
 // ClientRef sets a client reference for tracking
 func (b *MessageBuilder) ClientRef(ref string) *MessageBuilder {
 	b.req.ClientRef = ref
 	return b
 }
 
+// WebhookURL overrides the status webhook URL for this message
+func (b *MessageBuilder) WebhookURL(url string) *MessageBuilder {
+	b.req.WebhookURL = url
+	return b
+}
+
+// WebhookVersion sets the webhook version ("v0.1" or "v1")
+func (b *MessageBuilder) WebhookVersion(version string) *MessageBuilder {
+	b.req.WebhookVersion = version
+	return b
+}
+
+// TTL sets the message time-to-live in seconds
+func (b *MessageBuilder) TTL(seconds int) *MessageBuilder {
+	b.req.TTL = seconds
+	return b
+}
+
+// Failover sets failover messages to send if the primary message fails
+func (b *MessageBuilder) Failover(reqs ...*SendRequest) *MessageBuilder {
+	b.req.Failover = reqs
+	return b
+}
+
+// Request returns a copy of the request built so far. Useful for building
+// failover entries without sending them.
+func (b *MessageBuilder) Request() *SendRequest {
+	req := b.req
+	return &req
+}
+
 // Send sends the message
 func (b *MessageBuilder) Send(ctx context.Context) (*SendResponse, error) {
 	return b.client.Send(ctx, &b.req)
+}
+
+// ========================================
+// Message status updates (PATCH)
+// ========================================
+
+// MarkAsRead marks an inbound message as read (WhatsApp).
+// It issues PATCH /v1/messages/{message_uuid} with {"status":"read"}.
+func (c *Client) MarkAsRead(ctx context.Context, messageUUID string) error {
+	return c.updateMessageStatus(ctx, messageUUID, "read")
+}
+
+// RevokeMessage revokes an outbound RCS message.
+// It issues PATCH /v1/messages/{message_uuid} with {"status":"revoked"}.
+func (c *Client) RevokeMessage(ctx context.Context, messageUUID string) error {
+	return c.updateMessageStatus(ctx, messageUUID, "revoked")
+}
+
+func (c *Client) updateMessageStatus(ctx context.Context, messageUUID, status string) error {
+	body, err := json.Marshal(map[string]string{"status": status})
+	if err != nil {
+		return fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPatch,
+		c.baseURL+"/v1/messages/"+messageUUID, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+
+	if err := c.setAuthHeaders(httpReq); err != nil {
+		return err
+	}
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("API request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusAccepted, http.StatusNoContent:
+		return nil
+	}
+
+	respBody, _ := io.ReadAll(resp.Body)
+	log.Error().
+		Int("status", resp.StatusCode).
+		Str("body", string(respBody)).
+		Str("messageUUID", messageUUID).
+		Msg("Vonage Messages API status update error")
+	return vonage.NewError(resp.StatusCode, string(respBody))
 }
 
 // ========================================

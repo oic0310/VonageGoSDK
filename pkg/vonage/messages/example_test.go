@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	vonage "github.com/vonatrigger/poc/pkg/vonage"
-	"github.com/vonatrigger/poc/pkg/vonage/messages"
+	vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
+	"github.com/oic0310/VonageGoSDK/pkg/vonage/messages"
 )
 
 func ExampleClient_sendSMS() {

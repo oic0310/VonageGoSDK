@@ -173,8 +173,8 @@ func (e *CallEvent) IsTerminal() bool {
 // ASRResult represents the Vonage ASR webhook payload
 type ASRResult struct {
 	Speech struct {
-		TimeoutReason string      `json:"timeout_reason,omitempty"`
-		Results       []ASRMatch  `json:"results,omitempty"`
+		TimeoutReason string     `json:"timeout_reason,omitempty"`
+		Results       []ASRMatch `json:"results,omitempty"`
 	} `json:"speech,omitempty"`
 	DTMF             string `json:"dtmf,omitempty"`
 	UUID             string `json:"uuid"`

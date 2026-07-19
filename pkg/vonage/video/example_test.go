@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	vonage "github.com/vonatrigger/poc/pkg/vonage"
-	"github.com/vonatrigger/poc/pkg/vonage/video"
+	vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
+	"github.com/oic0310/VonageGoSDK/pkg/vonage/video"
 )
 
 func ExampleClient_basic() {
@@ -69,7 +69,7 @@ func ExampleTokenGenerator_builder() {
 
 	token, err := tokenGen.NewTokenBuilder("session-id", "user-123").
 		WithRole(video.RoleModerator).
-		WithTTL(1 * time.Hour).
+		WithTTL(1*time.Hour).
 		WithData(`{"name":"John"}`).
 		WithLayoutClasses("full", "focus").
 		Build()

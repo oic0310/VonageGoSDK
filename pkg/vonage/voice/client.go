@@ -11,7 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	vonage "github.com/vonatrigger/poc/pkg/vonage"
+	vonage "github.com/oic0310/VonageGoSDK/pkg/vonage"
 )
 
 const (
@@ -407,9 +407,9 @@ func (c *Client) SendDTMF(ctx context.Context, callUUID, digits string) error {
 // TalkIntoCall sends a TTS message into an active call
 func (c *Client) TalkIntoCall(ctx context.Context, callUUID, text, voiceName string, loop int) error {
 	reqBody := map[string]interface{}{
-		"text":      text,
+		"text":       text,
 		"voice_name": voiceName,
-		"loop":      loop,
+		"loop":       loop,
 	}
 	body, err := json.Marshal(reqBody)
 	if err != nil {
